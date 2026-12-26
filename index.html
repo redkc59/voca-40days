@@ -1076,20 +1076,31 @@
   .auto-next-toggle {
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: 6px;
     font-size: 12px;
     font-weight: 600;
     color: var(--quiet);
-    padding: 6px 10px;
+    padding: 6px 12px;
     border-radius: 999px;
     background: var(--fill);
     cursor: pointer;
     user-select: none;
+    line-height: 1;
+    white-space: nowrap;
   }
-  .auto-next-toggle input {
-    accent-color: var(--key);
+  .auto-next-toggle input[type="checkbox"] {
+    -webkit-appearance: checkbox;
+    appearance: auto;
+    accent-color: #111111;
     width: 15px;
     height: 15px;
+    min-width: 15px;
+    flex: 0 0 15px;
+    margin: 0;
+    padding: 0;
+    display: inline-block;
+    vertical-align: middle;
   }
 
 
