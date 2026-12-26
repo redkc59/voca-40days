@@ -2458,7 +2458,9 @@ function nextQuizQuestion() {
       _fresh = _merged;
     }
     quizPool = _fresh;
+    window._quizCycleStarted = true;
   }
+  window._quizCycleStarted = true;
   const byId = new Map(all.map(w => [w.id, w]));
   let nextId = quizPool.shift();
   while (!byId.has(nextId) && quizPool.length > 0) nextId = quizPool.shift();
@@ -3181,8 +3183,12 @@ document.getElementById("fcReviewBtn").addEventListener("click", () => {
 
 document.querySelectorAll("[data-dir]").forEach(b => {
   b.addEventListener("click", () => {
-    quizDir = b.dataset.dir;
+    const nextDir = b.dataset.dir;
+    if (nextDir === quizDir) return;
+    quizDir = nextDir;
+    quizRightCount = 0; quizWrongCount = 0; quizPool = []; window._quizCycleStarted = false;
     document.querySelectorAll("[data-dir]").forEach(x => x.classList.toggle("active", x === b));
+    saveResumeState();
     nextQuizQuestion();
   });
 });
