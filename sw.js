@@ -1,4 +1,4 @@
-const CACHE_NAME = "voca-40days-shell-v17";
+const CACHE_NAME = "voca-40days-shell-v18";
 const SHELL = ["./", "./index.html", "./words-data.js", "./examples-data.js", "./firebase-config.js", "./manifest.json", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", (e) => {

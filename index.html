@@ -1441,6 +1441,7 @@
     <div class="done-sub" id="doneSub"></div>
     <div class="done-stats" id="doneStats"></div>
     <div style="display:flex;flex-direction:column;gap:8px;margin-top:4px;">
+      <button type="button" class="btn btn-primary hidden" id="doneNextStage"></button>
       <button type="button" class="btn btn-primary" id="doneRetryWeak">오답 · 다시 볼 단어만 복습</button>
       <button type="button" class="btn ghost" id="doneRestart">처음부터 한 바퀴 더</button>
       <button type="button" class="btn ghost" id="doneChimeTest" style="font-size:12px;opacity:0.75;">🔔 알림음(땡~) 다시 듣기</button>
@@ -1580,13 +1581,36 @@ function playClearChime() {
   } catch (e) {}
 }
 
-function showCycleComplete(mode, title, sub, statA, statB) {
+const QUIZ_FLOW = ["en2ko", "ko2en", "cloze"];
+const QUIZ_FLOW_LABEL = { en2ko: "영 → 한", ko2en: "한 → 영", cloze: "예문 빈칸" };
+let _doneNextQuizDir = "";
+
+function showCycleComplete(mode, title, sub, statA, statB, nextQuizDir) {
   _doneMode = mode;
+  _doneNextQuizDir = nextQuizDir || "";
   document.getElementById("doneTitle").textContent = title;
   document.getElementById("doneSub").textContent = sub;
   document.getElementById("doneStats").innerHTML =
     `<div><div class="done-stat-val">${statA.val}</div><div class="done-stat-lbl">${statA.lbl}</div></div>` +
     `<div><div class="done-stat-val">${statB.val}</div><div class="done-stat-lbl">${statB.lbl}</div></div>`;
+  const nextBtn = document.getElementById("doneNextStage");
+  const retryBtn = document.getElementById("doneRetryWeak");
+  const restartBtn = document.getElementById("doneRestart");
+  if (nextBtn) {
+    if (mode === "quiz" && _doneNextQuizDir && QUIZ_FLOW_LABEL[_doneNextQuizDir]) {
+      nextBtn.textContent = `다음: ${QUIZ_FLOW_LABEL[_doneNextQuizDir]} 시작 →`;
+      nextBtn.classList.remove("hidden");
+      if (retryBtn) { retryBtn.classList.remove("btn-primary"); retryBtn.classList.add("ghost"); }
+    } else {
+      nextBtn.classList.add("hidden");
+      if (retryBtn) { retryBtn.classList.add("btn-primary"); retryBtn.classList.remove("ghost"); }
+    }
+  }
+  if (restartBtn) {
+    restartBtn.textContent = (mode === "quiz" && quizDir === "cloze")
+      ? "영 → 한부터 다시 시작"
+      : "처음부터 한 바퀴 더";
+  }
   document.getElementById("doneModal").classList.remove("hidden");
   playClearChime();
 }
@@ -1598,11 +1622,26 @@ document.getElementById("doneChimeTest")?.addEventListener("click", playClearChi
 document.getElementById("doneModal")?.addEventListener("click", (e) => {
   if (e.target.id === "doneModal") hideCycleComplete();
 });
+document.getElementById("doneNextStage")?.addEventListener("click", () => {
+  const targetDir = _doneNextQuizDir;
+  hideCycleComplete();
+  if (!targetDir || !QUIZ_FLOW_LABEL[targetDir]) return;
+  quizDir = targetDir;
+  quizRightCount = 0; quizWrongCount = 0; quizPool = []; window._quizCycleStarted = false;
+  try { localStorage.removeItem(`ui:qDone:${selectedDay}:${activeMode}:${quizDir}`); } catch (e) {}
+  document.querySelectorAll("[data-dir]").forEach(x => x.classList.toggle("active", x.dataset.dir === quizDir));
+  saveResumeState();
+  nextQuizQuestion();
+});
 document.getElementById("doneRestart")?.addEventListener("click", () => {
   hideCycleComplete();
   if (_doneMode === "quiz") {
-    quizRightCount = 0; quizWrongCount = 0; quizPool = [];
-    try { localStorage.removeItem(`ui:qDone:${selectedDay}:${activeMode}`); } catch (e) {}
+    if (quizDir === "cloze") {
+      quizDir = "en2ko";
+      document.querySelectorAll("[data-dir]").forEach(x => x.classList.toggle("active", x.dataset.dir === quizDir));
+    }
+    quizRightCount = 0; quizWrongCount = 0; quizPool = []; window._quizCycleStarted = false;
+    try { localStorage.removeItem(`ui:qDone:${selectedDay}:${activeMode}:${quizDir}`); } catch (e) {}
     saveResumeState();
     nextQuizQuestion();
   } else {
@@ -2372,9 +2411,18 @@ function nextQuizQuestion() {
       const tot = quizRightCount + quizWrongCount;
       const acc = Math.round((quizRightCount / tot) * 100);
       const dLabel = selectedDay === "all" ? "전체" : (selectedDay === "custom" ? "내 단어" : `DAY ${String(selectedDay).padStart(2,"0")}`);
-      showCycleComplete("quiz", "퀴즈 한 사이클 완료!", `${dLabel} · ${tot}문제 모두 풀었어요.`,
+      const curIdx = QUIZ_FLOW.indexOf(quizDir);
+      const nextDir = (curIdx >= 0 && curIdx < QUIZ_FLOW.length - 1) ? QUIZ_FLOW[curIdx + 1] : "";
+      const curLabel = QUIZ_FLOW_LABEL[quizDir] || "퀴즈";
+      const modalTitle = nextDir ? `${curLabel} 완료!` : "3단계 퀴즈 완주!";
+      const modalSub = nextDir
+        ? `${dLabel} · ${tot}문제 끝! 이어서 ${QUIZ_FLOW_LABEL[nextDir]}으로 넘어갈까요?`
+        : `${dLabel} · 영→한 · 한→영 · 예문 빈칸 모두 마쳤어요!`;
+      showCycleComplete("quiz", modalTitle, modalSub,
         { val: `${acc}%`, lbl: `정답률 (${quizRightCount}/${tot})` },
-        { val: `${quizWrongCount}개`, lbl: "틀린 문제" });
+        { val: `${quizWrongCount}개`, lbl: "틀린 문제" },
+        nextDir);
+      return;
     }
     // Keep prepended review words FIRST, shuffle the rest!
     const revIds = pool.filter(w => fcQueueLabels.has(w.id)).map(w => w.id);
@@ -2387,7 +2435,7 @@ function nextQuizQuestion() {
       const j = Math.floor(Math.random() * (i + 1));
       [restIds[i], restIds[j]] = [restIds[j], restIds[i]];
     }
-    const _cycleKey = `ui:qDone:${selectedDay}:${activeMode}`;
+    const _cycleKey = `ui:qDone:${selectedDay}:${activeMode}:${quizDir}`;
     let _doneSet = new Set();
     try { _doneSet = new Set(JSON.parse(localStorage.getItem(_cycleKey) || "[]")); } catch (e) {}
     const _merged = [...new Set([...revIds, ...restIds])];
@@ -2406,7 +2454,7 @@ function nextQuizQuestion() {
   const target = byId.get(nextId) || pool[0];
   if (target && target.id) {
     try {
-      const _ck = `ui:qDone:${selectedDay}:${activeMode}`;
+      const _ck = `ui:qDone:${selectedDay}:${activeMode}:${quizDir}`;
       const _s = new Set(JSON.parse(localStorage.getItem(_ck) || "[]"));
       _s.add(target.id);
       localStorage.setItem(_ck, JSON.stringify([..._s]));
