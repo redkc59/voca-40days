@@ -2169,7 +2169,7 @@ function renderSecretCard() {
     cardEl.appendChild(acts);
   } else {
     cardEl.className = "secret-card opened";
-    cardEl.style.background = celeb.bg;
+    cardEl.style.background = "";
     if (savedPhoto) {
       const img = document.createElement("img");
       img.className = "secret-photo";
@@ -2233,7 +2233,6 @@ function renderSecretCard() {
       tile.type = "button";
       const psrc = u ? getCelebImgSrc(c.key) : "";
       tile.className = "dex-tile" + (u ? " unlocked" : "") + (psrc ? " has-img" : "") + (i === d ? " current" : "") + (isRev ? " review" : "");
-      if (u) tile.style.background = c.bg;
       if (u && psrc) {
         const im = document.createElement("img");
         im.className = "dex-img";
