@@ -2292,8 +2292,8 @@ function renderCard() {
   document.getElementById("fcCounter").textContent = `${fcIdx + 1} / ${fcOrder.length}`;
 }
 
-function makeBlankSentence(word, ex) {
-  if (!ex) return "";
+function getBlankInfo(word, ex) {
+  if (!ex) return { sentence: "", matched: "", prefix: "", suffix: "", differs: false };
   const esc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const wpat = (t) => {
     const parts = [esc(t) + "\\w*"];
@@ -2301,22 +2301,36 @@ function makeBlankSentence(word, ex) {
     if (/e$/i.test(t)) parts.push(esc(t.slice(0, -1)) + "(?:ing|ed|er|est)");
     return "(?:" + parts.join("|") + ")";
   };
-  const blankIt = (re) => {
-    const m = ex.match(re);
-    return m ? ex.slice(0, m.index) + "______" + ex.slice(m.index + m[0].length) : "";
-  };
   const base = word.replace(/\([^)]*\)/g, "").replace(/\[[^\]]*\]/g, "").replace(/\s+/g, " ").trim();
-  let out = blankIt(new RegExp("\\b" + wpat(base) + "\\b", "i"));
-  if (out) return out;
+  const tryMatch = (re) => {
+    const m = ex.match(re);
+    if (!m) return null;
+    const prefix = ex.slice(0, m.index);
+    const matched = m[0];
+    const suffix = ex.slice(m.index + matched.length);
+    return {
+      sentence: prefix + "______" + suffix,
+      matched,
+      prefix,
+      suffix,
+      differs: matched.toLowerCase() !== base.toLowerCase()
+    };
+  };
+  let info = tryMatch(new RegExp("\\b" + wpat(base) + "\\b", "i"));
+  if (info) return info;
   const PART = /^(?:to|of|in|on|at|for|with|from|by|as|up|out|off|away|down|into|over|about|after|through|back|along|around|and|but|the|a|an|or|not|only)$/i;
   const toks = base.replace(/[~\u2026]/g, " ").split(/\s+/).filter(Boolean).filter(t => !/^[A-Z]$/.test(t));
   if (toks.length > 1 && toks[toks.length - 1] === "do") toks.pop();
   if (toks.length) {
     const parts = toks.map(t => t === "be" ? "(?:be|am|is|are|was|were|been|being)" : PART.test(t) ? esc(t) + "\\b" : wpat(t));
-    out = blankIt(new RegExp("\\b" + parts.join("\\s+(?:\\S+\\s+){0,3}?") + "\\b", "i"));
-    if (out) return out;
+    info = tryMatch(new RegExp("\\b" + parts.join("\\s+(?:\\S+\\s+){0,3}?") + "\\b", "i"));
+    if (info) return info;
   }
-  return ex + "  (______ )";
+  return { sentence: ex + "  (______ )", matched: word, prefix: ex + "  (", suffix: ")", differs: false };
+}
+
+function makeBlankSentence(word, ex) {
+  return getBlankInfo(word, ex).sentence;
 }
 
 function nextQuizQuestion() {
@@ -2433,14 +2447,28 @@ function nextQuizQuestion() {
   document.getElementById("quizScore").textContent = `맞힘 ${quizRightCount} · 틀림 ${quizWrongCount}`; saveResumeState();
 
   optsEl.classList.remove("hidden");
+  window._quizBlankInfo = null;
   if (quizDir === "cloze") {
     const _cur = (window.CURATED_EXAMPLES && window.CURATED_EXAMPLES[target.id]) || null;
     const _ex = target.ex || (_cur ? _cur[0] : "");
     const _exKo = target.exKo || (_cur ? _cur[1] : "");
     if (_ex) {
+      const info = getBlankInfo(target.word, _ex);
+      window._quizBlankInfo = info;
       qEl.className = "quiz-q sentence";
-      qEl.textContent = makeBlankSentence(target.word, _ex);
-      clozeKo.textContent = _exKo || `뜻: ${target.meaning}`;
+      qEl.textContent = info.sentence;
+      clozeKo.innerHTML = "";
+      const koSpan = document.createElement("div");
+      koSpan.textContent = _exKo || `뜻: ${target.meaning}`;
+      clozeKo.appendChild(koSpan);
+      if (info.differs) {
+        const hint = document.createElement("div");
+        hint.style.fontSize = "12px";
+        hint.style.marginTop = "4px";
+        hint.style.color = "var(--muted)";
+        hint.textContent = "※ 문맥에 맞게 어형 변화 (보기는 원형)";
+        clozeKo.appendChild(hint);
+      }
       clozeKo.classList.remove("hidden");
     } else {
       qEl.className = "quiz-q";
@@ -2488,16 +2516,40 @@ function nextQuizQuestion() {
 function showQuizFeedback(ok) {
   const fb = document.getElementById("quizFeedback");
   fb.innerHTML = "";
+  const bi = quizDir === "cloze" ? window._quizBlankInfo : null;
+  if (bi && bi.matched) {
+    const qEl = document.getElementById("quizQ");
+    qEl.innerHTML = "";
+    qEl.appendChild(document.createTextNode(bi.prefix));
+    const fill = document.createElement("span");
+    fill.textContent = bi.matched;
+    fill.style.color = ok ? "var(--green)" : "var(--red)";
+    fill.style.textDecoration = "underline";
+    fill.style.textUnderlineOffset = "4px";
+    qEl.appendChild(fill);
+    qEl.appendChild(document.createTextNode(bi.suffix));
+  }
   const head = document.createElement("strong");
   head.style.color = ok ? "var(--green)" : "var(--red)";
+  const formNote = (bi && bi.differs && bi.matched) ? ` → ${bi.matched} (문장 속 어형)` : "";
   head.textContent = ok
-    ? `정답이에요! ${quizCurrent.word} = ${quizCurrent.meaning}`
-    : `아쉬워요. 정답: ${quizCurrent.word} = ${quizCurrent.meaning}`;
+    ? `정답이에요! ${quizCurrent.word}${formNote} = ${quizCurrent.meaning}`
+    : `아쉬워요. 정답: ${quizCurrent.word}${formNote} = ${quizCurrent.meaning}`;
   fb.appendChild(head);
-  if (quizCurrent.ex) {
+  const _cur = (window.CURATED_EXAMPLES && window.CURATED_EXAMPLES[quizCurrent.id]) || null;
+  const _ex = quizCurrent.ex || (_cur ? _cur[0] : "");
+  const _exKo = quizCurrent.exKo || (_cur ? _cur[1] : "");
+  if (_ex && quizDir !== "cloze") {
     const ex = document.createElement("div");
-    ex.textContent = quizCurrent.ex;
+    ex.textContent = _ex;
     fb.appendChild(ex);
+    if (_exKo) {
+      const exKo = document.createElement("div");
+      exKo.style.fontSize = "13px";
+      exKo.style.color = "var(--muted)";
+      exKo.textContent = _exKo;
+      fb.appendChild(exKo);
+    }
   }
   fb.classList.remove("hidden");
   document.getElementById("quizNextBtn").classList.remove("hidden");
