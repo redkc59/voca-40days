@@ -379,6 +379,16 @@
     letter-spacing: -0.02em;
     line-height: 1.18;
     color: var(--text);
+    cursor: pointer;
+    padding: 6px 14px;
+    border-radius: 14px;
+    transition: background 0.15s ease, transform 0.12s ease;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .fc-word:active,
+  .fc-word.speaking {
+    background: var(--fill);
+    transform: scale(0.97);
   }
   .fc-hint {
     margin-top: 8px;
@@ -1279,9 +1289,6 @@
           <span class="tag review hidden" id="fcQueueTag"></span>
         </div>
         <div class="fc-actions-top">
-          <button class="icon-btn" id="fcSpeakBtn" type="button" title="발음 듣기" aria-label="발음 듣기">
-            <svg class="glyph"><use href="#glyph-play"></use></svg>
-          </button>
           <button class="icon-btn" id="fcShuffleBtn" type="button" title="순서 섞기" aria-label="순서 섞기">
             <svg class="glyph"><use href="#glyph-repeat"></use></svg>
           </button>
@@ -1293,13 +1300,13 @@
 
       <div class="fc-face" id="fcFace" role="button" tabindex="0" aria-label="카드 뒤집기">
         <div class="fc-stars-big" id="fcStarsBig">★★★</div>
-        <div class="fc-word" id="fcWord">encourage</div>
+        <div class="fc-word" id="fcWord" title="탭하면 발음 듣기" aria-label="단어 발음 듣기">encourage</div>
         <div id="fcBack" class="hidden" style="display:flex;flex-direction:column;align-items:center;gap:6px;">
           <div class="fc-meaning" id="fcMeaning">격려하다, 장려하다</div>
           <div class="fc-ex hidden" id="fcEx"></div>
           <div class="fc-ex-ko hidden" id="fcExKo"></div>
         </div>
-        <div class="fc-hint" id="fcHint">탭하면 뜻이 나와요</div>
+        <div class="fc-hint" id="fcHint">단어를 탭하면 발음 · 바깥을 탭하면 뜻</div>
       </div>
 
       <div class="fc-judge">
@@ -3147,11 +3154,20 @@ fcFace.addEventListener("keydown", (e) => {
 document.getElementById("fcPrevBtn").addEventListener("click", () => { fcIdx--; fcFlipped = false; renderCard(); });
 document.getElementById("fcNextBtn").addEventListener("click", () => { window._cardCycleTouched = true; fcIdx++; fcFlipped = false; renderCard(); });
 document.getElementById("fcShuffleBtn").addEventListener("click", () => { rebuildFcOrder(true); fcIdx = 0; renderCard(); toast("순서를 섞었어요"); });
-document.getElementById("fcSpeakBtn").addEventListener("click", () => {
-  const id = fcOrder[fcIdx];
-  const w = allWords().find(x => x.id === id);
-  if (w) speakWord(w.word);
-});
+const fcWordEl = document.getElementById("fcWord");
+if (fcWordEl) {
+  fcWordEl.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const id = fcOrder[fcIdx];
+    const w = allWords().find(x => x.id === id);
+    if (!w) return;
+    fcWordEl.classList.remove("speaking");
+    void fcWordEl.offsetWidth;
+    fcWordEl.classList.add("speaking");
+    setTimeout(() => fcWordEl.classList.remove("speaking"), 350);
+    speakWord(w.word);
+  });
+}
 document.getElementById("fcStarBtn").addEventListener("click", () => {
   const id = fcOrder[fcIdx];
   if (!id) return;
